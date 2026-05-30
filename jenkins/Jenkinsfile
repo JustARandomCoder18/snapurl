@@ -1,0 +1,144 @@
+pipeline {
+    agent any
+
+    environment {
+        APP_NAME     = 'snapurl'
+        IMAGE_NAME   = "nagendrajadon/${APP_NAME}"
+        IMAGE_TAG    = "${BUILD_NUMBER}"
+        EC2_USER     = 'ubuntu'
+        EC2_HOST     = credentials('EC2_HOST')          // Set in Jenkins credentials
+        DOCKER_CREDS = credentials('DOCKERHUB_CREDS')   // Set in Jenkins credentials
+    }
+
+    stages {
+
+        // ── Stage 1: Checkout ──────────────────────────────────────
+        stage('Checkout') {
+            steps {
+                echo '📥 Checking out source code...'
+                checkout scm
+            }
+        }
+
+        // ── Stage 2: Install Dependencies ─────────────────────────
+        stage('Install Dependencies') {
+            steps {
+                echo '📦 Installing Node.js dependencies...'
+                sh 'npm ci'
+            }
+        }
+
+        // ── Stage 3: Run Tests ─────────────────────────────────────
+        stage('Test') {
+            steps {
+                echo '🧪 Running tests...'
+                sh 'npm test'
+            }
+            post {
+                always {
+                    echo '📊 Test stage complete'
+                }
+            }
+        }
+
+        // ── Stage 4: Build Docker Image ────────────────────────────
+        stage('Build Docker Image') {
+            steps {
+                echo "🐳 Building Docker image: ${IMAGE_NAME}:${IMAGE_TAG}"
+                sh """
+                    docker build \
+                        --target production \
+                        -t ${IMAGE_NAME}:${IMAGE_TAG} \
+                        -t ${IMAGE_NAME}:latest \
+                        .
+                """
+            }
+        }
+
+        // ── Stage 5: Push to Docker Hub ────────────────────────────
+        stage('Push to Docker Hub') {
+            steps {
+                echo '📤 Pushing image to Docker Hub...'
+                sh """
+                    echo ${DOCKER_CREDS_PSW} | docker login -u ${DOCKER_CREDS_USR} --password-stdin
+                    docker push ${IMAGE_NAME}:${IMAGE_TAG}
+                    docker push ${IMAGE_NAME}:latest
+                    docker logout
+                """
+            }
+        }
+
+        // ── Stage 6: Deploy to AWS EC2 ─────────────────────────────
+        stage('Deploy to EC2') {
+            steps {
+                echo "🚀 Deploying to EC2: ${EC2_HOST}"
+                sshagent(['EC2_SSH_KEY']) {
+                    sh """
+                        ssh -o StrictHostKeyChecking=no ${EC2_USER}@${EC2_HOST} '
+                            echo "Pulling latest image..."
+                            docker pull ${IMAGE_NAME}:latest
+
+                            echo "Stopping old container (if running)..."
+                            docker stop ${APP_NAME} || true
+                            docker rm   ${APP_NAME} || true
+
+                            echo "Starting new container..."
+                            docker run -d \
+                                --name ${APP_NAME} \
+                                --restart unless-stopped \
+                                -p 3000:3000 \
+                                -e NODE_ENV=production \
+                                -e MONGO_URI=\$MONGO_URI \
+                                ${IMAGE_NAME}:latest
+
+                            echo "Cleaning up old images..."
+                            docker image prune -f
+
+                            echo "Deployment complete ✅"
+                        '
+                    """
+                }
+            }
+        }
+
+        // ── Stage 7: Health Check ──────────────────────────────────
+        stage('Health Check') {
+            steps {
+                echo '💓 Verifying deployment health...'
+                sh """
+                    sleep 10
+                    curl --fail --silent --max-time 15 http://${EC2_HOST}:3000/health \
+                        && echo '✅ Health check passed' \
+                        || (echo '❌ Health check failed' && exit 1)
+                """
+            }
+        }
+
+    }
+
+    post {
+        success {
+            echo """
+            ╔════════════════════════════════════════╗
+            ║  ✅  DEPLOYMENT SUCCESSFUL              ║
+            ║  Build: #${BUILD_NUMBER}                ║
+            ║  Image: ${IMAGE_NAME}:${IMAGE_TAG}      ║
+            ╚════════════════════════════════════════╝
+            """
+        }
+        failure {
+            echo """
+            ╔════════════════════════════════════════╗
+            ║  ❌  DEPLOYMENT FAILED                  ║
+            ║  Build: #${BUILD_NUMBER}                ║
+            ║  Check console output for details       ║
+            ╚════════════════════════════════════════╝
+            """
+        }
+        always {
+            // Clean up local Docker images after push
+            sh 'docker rmi ${IMAGE_NAME}:${IMAGE_TAG} || true'
+            cleanWs()
+        }
+    }
+}

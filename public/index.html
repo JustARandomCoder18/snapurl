@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SnapURL — URL Shortener</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #13131a;
+      --surface2: #1c1c26;
+      --border: #2a2a38;
+      --accent: #6c63ff;
+      --accent2: #ff6584;
+      --green: #43e97b;
+      --text: #e8e8f0;
+      --muted: #6b6b80;
+      --mono: 'Space Mono', monospace;
+      --sans: 'DM Sans', sans-serif;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Background grid ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(108,99,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(108,99,255,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container { max-width: 780px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+
+    /* ── Header ── */
+    header {
+      padding: 48px 0 24px;
+      text-align: center;
+    }
+
+    .logo {
+      font-family: var(--mono);
+      font-size: 13px;
+      letter-spacing: 4px;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 16px;
+      opacity: 0.8;
+    }
+
+    header h1 {
+      font-family: var(--mono);
+      font-size: clamp(32px, 6vw, 52px);
+      font-weight: 700;
+      background: linear-gradient(135deg, #fff 0%, var(--accent) 60%, var(--accent2) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1.1;
+      margin-bottom: 12px;
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: 15px;
+      font-weight: 300;
+    }
+
+    /* ── Main Card ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      margin: 32px 0 16px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+    }
+
+    .input-group {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    input[type="text"], input[type="url"] {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input[type="text"]:focus, input[type="url"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(108,99,255,0.12);
+    }
+
+    input::placeholder { color: var(--muted); }
+
+    .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 14px 28px;
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+
+    .btn:hover { background: #7c74ff; transform: translateY(-1px); box-shadow: 0 4px 20px rgba(108,99,255,0.35); }
+    .btn:active { transform: translateY(0); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .options-row {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .options-row input { font-size: 13px; }
+
+    .options-label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      white-space: nowrap;
+    }
+
+    /* ── Result Box ── */
+    .result {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-top: 16px;
+      display: none;
+      animation: slideIn 0.3s ease;
+    }
+
+    .result.show { display: block; }
+    .result.error { border-color: var(--accent2); }
+    .result.success { border-color: rgba(67, 233, 123, 0.3); }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .result-label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin-bottom: 8px;
+    }
+
+    .short-url-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .short-url {
+      font-family: var(--mono);
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--green);
+      text-decoration: none;
+      flex: 1;
+      word-break: break-all;
+    }
+
+    .short-url:hover { text-decoration: underline; }
+
+    .copy-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-family: var(--mono);
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.2s;
+      letter-spacing: 1px;
+    }
+
+    .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .copy-btn.copied { border-color: var(--green); color: var(--green); }
+
+    .original-url {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 8px;
+      word-break: break-all;
+    }
+
+    .error-msg { color: var(--accent2); font-size: 14px; }
+
+    /* ── Stats Section ── */
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 16px 0;
+    }
+
+    .stat-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      text-align: center;
+      transition: border-color 0.2s;
+    }
+
+    .stat-box:hover { border-color: var(--accent); }
+
+    .stat-value {
+      font-family: var(--mono);
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--accent);
+      display: block;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin-top: 4px;
+    }
+
+    /* ── URL Table ── */
+    .section-title {
+      font-family: var(--mono);
+      font-size: 13px;
+      letter-spacing: 3px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin: 32px 0 12px;
+    }
+
+    .url-table { width: 100%; border-collapse: collapse; }
+
+    .url-table th {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: var(--muted);
+      text-transform: uppercase;
+      text-align: left;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .url-table td {
+      padding: 14px 16px;
+      font-size: 13px;
+      border-bottom: 1px solid rgba(42,42,56,0.5);
+      vertical-align: middle;
+    }
+
+    .url-table tr:hover td { background: var(--surface2); }
+
+    .url-table tr:last-child td { border-bottom: none; }
+
+    .short-code {
+      font-family: var(--mono);
+      color: var(--accent);
+      font-size: 13px;
+      text-decoration: none;
+    }
+
+    .short-code:hover { text-decoration: underline; }
+
+    .original-cell {
+      color: var(--muted);
+      max-width: 280px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .clicks-badge {
+      background: rgba(108,99,255,0.15);
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-weight: 700;
+    }
+
+    .status-active {
+      width: 8px; height: 8px;
+      background: var(--green);
+      border-radius: 50%;
+      display: inline-block;
+      box-shadow: 0 0 6px var(--green);
+    }
+
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      margin-bottom: 48px;
+    }
+
+    /* ── Lookup section ── */
+    .lookup-row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 32px;
+    }
+
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 14px 24px;
+      font-family: var(--mono);
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+      letter-spacing: 1px;
+    }
+
+    .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ── Footer ── */
+    footer {
+      text-align: center;
+      padding: 24px 0 40px;
+      font-size: 12px;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    footer span { color: var(--accent2); }
+
+    .divider {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 8px 0 24px;
+    }
+
+    /* Loading spinner */
+    .spinner {
+      display: inline-block;
+      width: 14px; height: 14px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 600px) {
+      .input-group { flex-direction: column; }
+      .stats-bar { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+      .stat-value { font-size: 22px; }
+      .options-row { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">// snap_url</div>
+    <h1>Short links.<br/>Big impact.</h1>
+    <p>Paste a long URL. Get a clean short link. Track every click.</p>
+  </header>
+
+  <!-- Shorten Card -->
+  <div class="card">
+    <div class="input-group">
+      <input type="url" id="urlInput" placeholder="https://your-very-long-url.com/goes/here" />
+      <button class="btn" id="shortenBtn" onclick="shortenUrl()">SHORTEN</button>
+    </div>
+    <div class="options-row">
+      <span class="options-label">Alias:</span>
+      <input type="text" id="aliasInput" placeholder="custom-alias (optional)" style="max-width:220px;" />
+      <span class="options-label">Expires:</span>
+      <input type="text" id="expiresInput" placeholder="days (optional)" style="max-width:120px;" />
+    </div>
+    <!-- Result -->
+    <div class="result" id="result">
+      <div id="resultContent"></div>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-bar" id="statsBar">
+    <div class="stat-box">
+      <span class="stat-value" id="statTotal">–</span>
+      <div class="stat-label">Total URLs</div>
+    </div>
+    <div class="stat-box">
+      <span class="stat-value" id="statActive">–</span>
+      <div class="stat-label">Active</div>
+    </div>
+    <div class="stat-box">
+      <span class="stat-value" id="statClicks">–</span>
+      <div class="stat-label">Total Clicks</div>
+    </div>
+  </div>
+
+  <!-- Lookup -->
+  <div class="lookup-row">
+    <input type="text" id="lookupInput" placeholder="Enter short code to lookup stats..." />
+    <button class="btn-outline" onclick="lookupStats()">LOOKUP</button>
+  </div>
+
+  <!-- URL Table -->
+  <div class="section-title">// recent_urls</div>
+  <div class="table-card">
+    <table class="url-table">
+      <thead>
+        <tr>
+          <th>Short Code</th>
+          <th>Original URL</th>
+          <th>Clicks</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="urlTableBody">
+        <tr><td colspan="4" style="text-align:center;color:var(--muted);padding:32px;">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <footer>
+    Built with Node.js · Express · MongoDB &nbsp;|&nbsp; Deployed on AWS EC2 &nbsp;|&nbsp; CI/CD via Jenkins <br/><br/>
+    <span>SnapURL</span> — Portfolio Project by Nagendra Jadon
+  </footer>
+
+</div>
+
+<script>
+  const BASE = '';
+
+  async function shortenUrl() {
+    const urlInput = document.getElementById('urlInput');
+    const aliasInput = document.getElementById('aliasInput');
+    const expiresInput = document.getElementById('expiresInput');
+    const btn = document.getElementById('shortenBtn');
+    const result = document.getElementById('result');
+    const resultContent = document.getElementById('resultContent');
+
+    const originalUrl = urlInput.value.trim();
+    if (!originalUrl) {
+      showResult('error', '<span class="error-msg">⚠ Please enter a URL first.</span>');
+      return;
+    }
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span>SHORTENING';
+
+    try {
+      const body = { originalUrl };
+      if (aliasInput.value.trim()) body.customAlias = aliasInput.value.trim();
+      if (expiresInput.value.trim()) body.expiresInDays = parseInt(expiresInput.value.trim());
+
+      const res = await fetch(`${BASE}/api/urls/shorten`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        showResult('success', `
+          <div class="result-label">✓ Your short link is ready</div>
+          <div class="short-url-row">
+            <a class="short-url" href="${data.data.shortUrl}" target="_blank">${data.data.shortUrl}</a>
+            <button class="copy-btn" id="copyBtn" onclick="copyUrl('${data.data.shortUrl}')">COPY</button>
+          </div>
+          <div class="original-url">↳ ${data.data.originalUrl}</div>
+          ${data.data.expiresAt ? `<div class="original-url" style="margin-top:6px;color:#ff9f43;">⏱ Expires: ${new Date(data.data.expiresAt).toLocaleDateString()}</div>` : ''}
+        `);
+        urlInput.value = '';
+        aliasInput.value = '';
+        expiresInput.value = '';
+        loadUrls();
+        loadStats();
+      } else {
+        showResult('error', `<span class="error-msg">✗ ${data.message}</span>`);
+      }
+    } catch (err) {
+      showResult('error', `<span class="error-msg">✗ Could not connect to server. Is it running?</span>`);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = 'SHORTEN';
+    }
+  }
+
+  function showResult(type, html) {
+    const result = document.getElementById('result');
+    const resultContent = document.getElementById('resultContent');
+    result.className = `result show ${type}`;
+    resultContent.innerHTML = html;
+  }
+
+  function copyUrl(url) {
+    navigator.clipboard.writeText(url).then(() => {
+      const btn = document.getElementById('copyBtn');
+      btn.textContent = 'COPIED!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'COPY'; btn.classList.remove('copied'); }, 2000);
+    });
+  }
+
+  async function loadStats() {
+    try {
+      const res = await fetch(`${BASE}/api/stats/overview`);
+      const data = await res.json();
+      if (data.success) {
+        document.getElementById('statTotal').textContent = data.data.totalUrls;
+        document.getElementById('statActive').textContent = data.data.activeUrls;
+        document.getElementById('statClicks').textContent = data.data.totalClicks;
+      }
+    } catch (e) {}
+  }
+
+  async function loadUrls() {
+    const tbody = document.getElementById('urlTableBody');
+    try {
+      const res = await fetch(`${BASE}/api/urls?limit=8`);
+      const data = await res.json();
+      if (data.success && data.data.length > 0) {
+        tbody.innerHTML = data.data.map(url => `
+          <tr>
+            <td><a class="short-code" href="${url.shortUrl}" target="_blank">/${url.shortCode}</a></td>
+            <td><div class="original-cell" title="${url.originalUrl}">${url.originalUrl}</div></td>
+            <td><span class="clicks-badge">${url.clicks}</span></td>
+            <td><span class="status-active"></span></td>
+          </tr>
+        `).join('');
+      } else {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:32px;">No URLs yet. Create your first one above ↑</td></tr>';
+      }
+    } catch(e) {
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:32px;">Could not load URLs.</td></tr>';
+    }
+  }
+
+  async function lookupStats() {
+    const code = document.getElementById('lookupInput').value.trim();
+    if (!code) return;
+    try {
+      const res = await fetch(`${BASE}/api/stats/${code}`);
+      const data = await res.json();
+      if (data.success) {
+        const d = data.data;
+        showResult('success', `
+          <div class="result-label">// stats for /${d.shortCode}</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px;">
+            <div><span style="color:var(--muted);font-size:11px;">TOTAL CLICKS</span><br/><span style="font-family:var(--mono);font-size:22px;color:var(--accent)">${d.totalClicks}</span></div>
+            <div><span style="color:var(--muted);font-size:11px;">CREATED</span><br/><span style="font-size:13px;">${new Date(d.createdAt).toLocaleDateString()}</span></div>
+          </div>
+          <div class="original-url" style="margin-top:10px;">↳ ${d.originalUrl}</div>
+        `);
+      } else {
+        showResult('error', `<span class="error-msg">✗ ${data.message}</span>`);
+      }
+    } catch(e) {
+      showResult('error', `<span class="error-msg">✗ Could not fetch stats.</span>`);
+    }
+  }
+
+  // Allow Enter key to trigger shorten
+  document.getElementById('urlInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') shortenUrl();
+  });
+
+  document.getElementById('lookupInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') lookupStats();
+  });
+
+  // Init
+  loadStats();
+  loadUrls();
+</script>
+</body>
+</html>

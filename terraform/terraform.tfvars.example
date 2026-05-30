@@ -1,0 +1,9 @@
+# Copy this file to terraform.tfvars and fill in your values
+# terraform.tfvars is in .gitignore — never commit it
+
+aws_region       = "ap-south-1"
+app_name         = "snapurl"
+environment      = "production"
+instance_type    = "t3.micro"
+key_pair_name    = "your-key-pair-name"   # Name of your EC2 key pair (without .pem)
+ssh_allowed_cidr = "YOUR_IP/32"           # Get your IP: curl ifconfig.me
