@@ -29,7 +29,7 @@ module.exports = {
       env: {
         NODE_ENV: 'development',
         PORT: 3000,
-        MONGO_URI: 'mongodb://localhost:27017/urlshortener',
+        //MONGO_URI: 'mongodb://localhost:27017/urlshortener',
       },
       env_production: {
         NODE_ENV: 'production',
